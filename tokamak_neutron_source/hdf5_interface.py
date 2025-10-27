@@ -156,7 +156,7 @@ def write_hdf5_source(  # noqa: PLR0914
 
             r_values = np.zeros(len(r_bounds))
             for i, r in enumerate(r_bounds):
-                r_mask = [0 if j == r else 1 for j in r_position]
+                r_mask = [True if j == r else False for j in r_position]
                 mx_react = react_data[r_mask]
                 mx_z = z_position[r_mask]
 
