@@ -14,7 +14,7 @@ import numpy as np
 import numpy.typing as npt
 from contourpy import LineType, contour_generator
 from eqdsk import EQDSKInterface
-from scipy.interpolate import CloughTocher2DInterpolator, RectBivariateSpline, interp1d
+from scipy.interpolate import CloughTocher2DInterpolator, RectBivariateSpline, interp1d, CubicSpline
 
 from tokamak_neutron_source.error import FluxSurfaceError
 from tokamak_neutron_source.tools import get_area_2d, get_centroid_2d, load_eqdsk
@@ -693,6 +693,15 @@ class FluxMap:
 
     """Flux interpolator object"""
     interpolator: FluxInterpolator
+    
+    """Poloidal current function"""
+    fpol_spline: CubicSpline
+    
+    """Poloidal flux at plasma boundary"""
+    psibdry: float
+    
+    """Poloidal flux at magnetic axis"""
+    psiaxis: float
 
     @classmethod
     def from_eqdsk(
@@ -717,6 +726,10 @@ class FluxMap:
         """
         eq = load_eqdsk(file_name)
         x, z = np.meshgrid(eq.x, eq.z, indexing="ij")
+                
+        fpol = eq.fpol
+        psi_n_grid = np.linspace(0.0, 1.0, len(fpol))
+        fpol_func = CubicSpline(psi_n_grid, fpol)
 
         lcfs = ClosedFluxSurface(eq.xbdry, eq.zbdry)
         o_point = FluxPoint(eq.xmag, eq.zmag, eq.psimag)
@@ -734,7 +747,7 @@ class FluxMap:
         psi_norm = normalise_psi(eq.psi, eq.psimag, boundary_psi, flux_convention)
         interpolator = EQDSKFluxInterpolator(x, z, psi_norm, o_point)
 
-        return cls(lcfs, o_point, interpolator)
+        return cls(lcfs, o_point, interpolator, fpol_func, eq.psibdry, eq.psimag)
 
     @classmethod
     def from_parameterisation(

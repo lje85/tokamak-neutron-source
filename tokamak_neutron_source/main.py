@@ -275,6 +275,7 @@ class TokamakNeutronSource:
             self.cell_side_length,
             self.temperature,
             self.strength,
+            self.flux_map,
         )
 
     def plot(

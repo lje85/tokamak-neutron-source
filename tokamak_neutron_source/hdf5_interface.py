@@ -6,9 +6,11 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+import math
 import h5py
 import numpy as np
 import numpy.typing as npt
+import matplotlib.pyplot as plt
 
 from tokamak_neutron_source.constants import E_DD_NEUTRON, E_DT_NEUTRON, E_TT_NEUTRON
 from tokamak_neutron_source.energy_data import TT_N_SPECTRUM
@@ -72,6 +74,7 @@ def write_hdf5_source(  # noqa: PLR0914
     cell_side_length: float,
     temperature: npt.NDArray,
     strength: dict[AllReactions, npt.NDArray],
+    flux_map
 ):
     """
     Write the source (in terms of histograms) to a HDF5 file
@@ -95,7 +98,7 @@ def write_hdf5_source(  # noqa: PLR0914
     z_position = raw_uc(z_position, "m", "cm")
     half_width = raw_uc(cell_side_length / 2, "m", "cm")
 
-    r_bounds = np.unique(r_position)
+    r_bounds = np.unique(r_position)    
 
     histograms = {}
     reaction_energy = {
@@ -167,6 +170,29 @@ def write_hdf5_source(  # noqa: PLR0914
                 z_bins = np.array(
                     [z - half_width for z in mx_z] + [mx_z[-1] + half_width]
                 )
+                
+                for k, zz in enumerate(z_bins):
+                    rrr = raw_uc(r, "cm", "m")
+                    zzz = raw_uc(zz, "cm", "m")
+                    hw = raw_uc(half_width, "cm", "m")
+                    
+                    ppp = flux_map.interpolator.psi_norm(rrr, zzz)
+                    dpsi_dZ = -(flux_map.psiaxis - flux_map.psibdry)*(flux_map.interpolator.psi_norm(rrr, zzz+hw) - flux_map.interpolator.psi_norm(rrr, zzz-hw))/(2.0*hw)
+                    dpsi_dR = -(flux_map.psiaxis - flux_map.psibdry)*(flux_map.interpolator.psi_norm(rrr+hw, zzz) - flux_map.interpolator.psi_norm(rrr-hw, zzz))/(2.0*hw)
+                    mag_BR = -dpsi_dZ / rrr
+                    mag_BZ = dpsi_dR / rrr
+                    mag_Bphi = flux_map.fpol_spline(ppp) / rrr       
+                    
+                    Bp = math.sqrt(mag_BR*mag_BR + mag_BZ*mag_BZ)
+                    
+                    mag_field_name = f"var_Bfield[{i}][{k}]"
+                    histograms[mag_field_name] = Histogram(
+                                                    name=mag_field_name,
+                                                    property="variable",
+                                                    type="scalar",
+                                                    value=np.array([mag_BR, mag_BZ, mag_Bphi])
+                                                )
+                        
 
                 # Create z histogram for particular r bin
                 pos_z_name = f"var_{r_name}.pos_z[{i}]"
@@ -195,6 +221,7 @@ def write_hdf5_source(  # noqa: PLR0914
                         bins=z_bins,
                         value=temperature[r_mask],
                         unit="keV",
+                        children=[f"var_Bfield[{i}][{z}]" for z in range(len(z_bins))]
                     )
 
             histograms[pos_r_name] = Histogram(
